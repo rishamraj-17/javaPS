@@ -1,5 +1,5 @@
 /*
- * Copyright 2016-2023 52°North Spatial Information Research GmbH
+ * Copyright 2016-2025 52°North Spatial Information Research GmbH
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -64,8 +64,11 @@ public final class IOUtils {
      * @throws IOException
      *             if an error occurs while writing the contents to disk
      */
-    public static File writeBase64ToFile(InputStream input,
-            String extension) throws IOException {
+    public static File writeBase64ToFile(InputStream input, String extension) throws IOException {
+        if (input == null) {
+            throw new NullPointerException("InputStream must not be null");
+        }
+        LOGGER.info("Writing Base64 data to temporary file with extension '{}'", extension);
         return writeBase64(extension, input).toFile();
     }
 
@@ -112,32 +115,30 @@ public final class IOUtils {
      *             if the zipping process fails.
      */
     public static File zip(File... files) throws IOException {
+        if (files == null || files.length == 0) {
+            throw new IllegalArgumentException("No files provided to zip");
+        }
         File zip = File.createTempFile("zip" + UUID.randomUUID(), ".zip");
+        LOGGER.info("Creating zip file at {}", zip.getAbsolutePath());
 
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             byte[] buffer = new byte[4096];
             for (File file : files) {
-                if (!file.exists()) {
-                    LOGGER.debug("Could not zip " + file.getAbsolutePath());
-                    continue;
-                }
-
+                if (file == null || !file.exists()) continue;
                 out.putNextEntry(new ZipEntry(file.getName()));
                 try (FileInputStream in = new FileInputStream(file)) {
                     int len;
                     while ((len = in.read(buffer)) > 0) {
                         out.write(buffer, 0, len);
                     }
-
-                    out.closeEntry();
                 }
+                out.closeEntry();
             }
-
             deleteResources(files);
         }
-
         return zip;
     }
+
 
     /**
      * Unzip the file. Returns the unzipped file with the specified extension
@@ -215,15 +216,19 @@ public final class IOUtils {
      *            the files to delete
      */
     public static void deleteResources(File... files) {
+        if (files == null || files.length == 0) return;
+
         for (File file : files) {
-            if (file != null) {
-                if (file.getAbsolutePath().startsWith(TMP_DIR)) {
-                    delete(file);
-                    File parent = file.getAbsoluteFile().getParentFile();
-                    if (parent != null && !(parent.getAbsolutePath().equals(TMP_DIR))) {
-                        parent.deleteOnExit();
-                    }
-                }
+            if (file == null) continue;
+
+            String path = file.getAbsolutePath();
+            if (!path.startsWith(TMP_DIR)) continue;
+
+            delete(file);
+
+            File parent = file.getParentFile();
+            if (parent != null && !parent.getAbsolutePath().equals(TMP_DIR)) {
+                parent.deleteOnExit();
             }
         }
     }
